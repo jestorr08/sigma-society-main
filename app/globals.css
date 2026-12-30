@@ -657,18 +657,24 @@ select option:disabled{color:var(--muted)}
   max-width: 100%;
   margin: 0;
 
-  font-family: Impact, Haettenschweiler,
-    "Arial Narrow Bold", sans-serif;
+  font-family: var(--impact), sans-serif;
+  font-weight: 400;
+    -webkit-text-stroke: 9px #fff;
+  paint-order: stroke fill;
   font-size: clamp(5rem, 15.5vw, 13.8rem);
-  font-weight: 900;
-  line-height: .77;
-  letter-spacing: .025em;
+  line-height: .85;
+  letter-spacing: 100em;
   text-transform: uppercase;
 }
 
 .home-landing h1 span {
   display: block;
   color: #fff;
+  letter-spacing: .055em;
+}
+
+.home-landing h1 span + span {
+  margin-top: 10em;
 }
 
 .home-landing h1 span:first-child,
