@@ -17,7 +17,7 @@ objectives: 'The objectives of the organization are to help students improve the
 
 // photo: put an image in /public/officers and use e.g. '/officers/president.jpg'
 export const OFFICERS = [
-  { role: 'President', name: 'John Rex Villafuerte', photo: '/officers/rex.jpg' },
+  { role: 'President', name: 'John Rex Villafuerte', photo: '/officers/Rex.jpg' },
   { role: 'Vice President, Internal', name: 'Kevin Losabio', photo: '/officers/Kevin.jpg' },
   { role: 'Secretary', name: 'Maria Luisa Algaba', photo: '/officers/k.jpg' },
   { role: 'Treasurer', name: 'Jamilla Sallinas', photo: '/officers/Jamilla.jpg' },
