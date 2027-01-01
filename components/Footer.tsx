@@ -7,15 +7,22 @@ import { Check, LogOut, SendHorizontal } from 'lucide-react';
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
 
+type TokenClient = { requestAccessToken: (opts?: { prompt?: string }) => void };
+
 declare global {
   interface Window {
     google?: {
       accounts: {
         id: {
-          initialize: (opts: Record<string, unknown>) => void;
-          renderButton: (parent: HTMLElement, opts: Record<string, unknown>) => void;
           disableAutoSelect: () => void;
-          prompt: (cb?: (notification: { isNotDisplayed: () => boolean; isSkippedMoment: () => boolean }) => void) => void;
+        };
+        oauth2: {
+          initTokenClient: (opts: {
+            client_id: string;
+            scope: string;
+            callback: (resp: { access_token?: string; error?: string }) => void;
+          }) => TokenClient;
+          revoke: (token: string, cb?: () => void) => void;
         };
       };
     };
@@ -41,10 +48,15 @@ function GoogleIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-function decodeEmail(credential: string): string {
+async function fetchGoogleEmail(accessToken: string): Promise<string> {
   try {
-    const payload = JSON.parse(atob(credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return typeof payload.email === 'string' ? payload.email : '';
+    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: 'no-store',
+    });
+    if (!res.ok) return '';
+    const data = await res.json();
+    return typeof data.email === 'string' ? data.email : '';
   } catch {
     return '';
   }
@@ -54,11 +66,11 @@ export default function Footer() {
   const [message, setMessage] = useState('');
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [hint, setHint] = useState('');
-  const [credential, setCredential] = useState('');
+  const [accessToken, setAccessToken] = useState('');
   const [signedInEmail, setSignedInEmail] = useState('');
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prompting = useRef(false);
+  const tokenClient = useRef<TokenClient | null>(null);
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
@@ -72,32 +84,26 @@ export default function Footer() {
     return () => { console.error = origError; console.warn = origWarn; };
   }, []);
 
-  function askGoogleSignIn() {
-    if (credential || !GOOGLE_CLIENT_ID || !window.google) return;
-    if (prompting.current) return;
-    prompting.current = true;
-    window.google.accounts.id.prompt(() => { prompting.current = false; });
-  }
-
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID) return;
     const existing = document.querySelector<HTMLScriptElement>('script[data-gis]');
     const init = () => {
-      if (!window.google) return;
-      window.google.accounts.id.initialize({
+      if (!window.google?.accounts?.oauth2) return;
+      tokenClient.current = window.google.accounts.oauth2.initTokenClient({
         client_id: GOOGLE_CLIENT_ID,
-        auto_select: true,
-        itp_support: true,
-        callback: (resp: { credential?: string }) => {
-          const token = resp.credential ?? '';
-          setCredential(token);
-          setSignedInEmail(decodeEmail(token));
+        scope: 'openid email profile',
+        callback: async (resp) => {
+          if (resp.error || !resp.access_token) {
+            flash('error', 'Google sign-in was cancelled or failed. Please try again.');
+            return;
+          }
+          setAccessToken(resp.access_token);
+          setSignedInEmail(await fetchGoogleEmail(resp.access_token));
         },
       });
-      askGoogleSignIn();
     };
     if (existing) {
-      if (window.google) init();
+      if (window.google?.accounts?.oauth2) init();
       else existing.addEventListener('load', init, { once: true });
     } else {
       const script = document.createElement('script');
@@ -112,20 +118,12 @@ export default function Footer() {
   }, []);
 
   function manualGoogleSignIn() {
-    if (credential || !GOOGLE_CLIENT_ID) return;
-    if (!window.google) {
+    if (accessToken || !GOOGLE_CLIENT_ID) return;
+    if (!tokenClient.current) {
       flash('error', 'Google sign-in is still loading. Please try again.');
       return;
     }
-    prompting.current = false;
-    window.google.accounts.id.prompt((notification: { isNotDisplayed: () => boolean; isSkippedMoment: () => boolean }) => {
-      prompting.current = false;
-      if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-        // Fallback: show a temporary standard button prompt by re-rendering via OAuth popup is not available here;
-        // prompt may be suppressed by browser/Google. Give clear feedback.
-        flash('error', 'Google sign-in was blocked. Please allow the Google prompt or try again.');
-      }
-    });
+    tokenClient.current.requestAccessToken({ prompt: 'select_account' });
   }
 
   function flash(next: 'sent' | 'error', text: string) {
@@ -136,17 +134,20 @@ export default function Footer() {
   }
 
   function signOut() {
-    window.google?.accounts.id.disableAutoSelect();
-    setCredential('');
+    const token = accessToken;
+    setAccessToken('');
     setSignedInEmail('');
+    if (token && window.google?.accounts?.oauth2) {
+      window.google.accounts.oauth2.revoke(token, () => {});
+    }
     flash('error', 'You have signed out. Sign in with Google to send a message.');
   }
 
   async function send(e?: FormEvent) {
     if (e) e.preventDefault();
-    if (!credential) {
+    if (!accessToken) {
       return flash('error', GOOGLE_CLIENT_ID
-        ? 'Please sign in using the Google notification, then press send again.'
+        ? 'Please sign in with Google, then press send again.'
         : 'Messaging is not configured yet (missing Google client ID).');
     }
     const text = message.trim();
@@ -156,7 +157,7 @@ export default function Footer() {
       const res = await fetch('/api/suggestion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, credential }),
+        body: JSON.stringify({ message: text, accessToken }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.ok) return flash('error', data?.error || 'Could not send. Please try again.');
@@ -191,9 +192,9 @@ export default function Footer() {
 
           <div className="foot-feedback">
             <div className="feedback-account">
-              {credential ? (
+              {accessToken ? (
                 <div className="feedback-signed">
-                  <span>Sending as <b>{signedInEmail}</b></span>
+                  <span>Sending as <b>{signedInEmail || 'your Google account'}</b></span>
                   <button type="button" className="feedback-signout" onClick={signOut} title="Sign out">
                     <LogOut size={14} /> Sign out
                   </button>
@@ -224,7 +225,7 @@ export default function Footer() {
                 </button>
               </form>
               <div className="feedback-actions">
-                {!credential && GOOGLE_CLIENT_ID && (
+                {!accessToken && GOOGLE_CLIENT_ID && (
                   <button
                     type="button"
                     className="feedback-icon feedback-google"

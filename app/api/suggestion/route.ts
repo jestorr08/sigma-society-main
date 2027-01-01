@@ -26,22 +26,19 @@ function escapeHtml(value: unknown) {
   })[char]!);
 }
 
-async function verifyGoogleCredential(credential: string, clientId: string) {
-  const res = await fetch(
-    `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`,
-    { cache: "no-store" }
-  );
+async function verifyGoogleAccessToken(accessToken: string) {
+  const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
   if (!res.ok) return null;
   const data = (await res.json()) as {
-    aud?: string;
     email?: string;
-    email_verified?: string;
+    email_verified?: boolean | string;
     name?: string;
-    exp?: string;
   };
-  if (data.aud !== clientId) return null;
-  if (data.email_verified !== "true" || !data.email) return null;
-  if (data.exp && Number(data.exp) * 1000 < Date.now()) return null;
+  const verified = data.email_verified === true || data.email_verified === "true";
+  if (!verified || !data.email) return null;
   return { email: data.email, name: data.name || "" };
 }
 
@@ -58,13 +55,13 @@ export async function POST(req: Request) {
     if (!clientId) return jsonError("Google sign-in is not configured.", 500);
 
     const body = await req.json().catch(() => null);
-    const credential = String(body?.credential ?? "");
+    const accessToken = String(body?.accessToken ?? body?.credential ?? "");
     const message = String(body?.message ?? "").trim().slice(0, 2000);
 
-    if (!credential) {
+    if (!accessToken) {
       return jsonError("Please sign in with your Google account first to send a message.", 401);
     }
-    const user = await verifyGoogleCredential(credential, clientId);
+    const user = await verifyGoogleAccessToken(accessToken);
     if (!user) return jsonError("Google sign-in expired or invalid. Please sign in again.", 401);
     if (message.length < 3) return jsonError("Please enter a message.", 400);
 
