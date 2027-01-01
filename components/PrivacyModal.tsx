@@ -6,8 +6,15 @@ export default function PrivacyModal({ onAgree, onDecline }: { onAgree: () => vo
   const [ok, setOk] = useState(false);
 
   useEffect(() => {
+    const html = document.documentElement;
+    const prevBody = document.body.style.overflow;
+    const prevHtml = html.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
+    html.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBody;
+      html.style.overflow = prevHtml;
+    };
   }, []);
 
   return (

@@ -65,16 +65,32 @@ if (!emailSecret || emailSecret.length < 32) {
     return jsonError("Registration has just been closed.", 403);
   }
 
-  const { data: existing, error: existingError } = await supabase
+  const { data: byId, error: byIdError } = await supabase
     .from("members")
     .select("id")
     .eq("student_id", parsed.input.student_id)
     .maybeSingle();
-  if (existingError) {
+  if (byIdError) {
     return jsonError("Could not verify registration details. Please try again.", 500);
   }
-  if (existing) {
-    return jsonError("This student ID is already registered.", 409);
+
+  const { data: byName, error: byNameError } = await supabase
+    .from("members")
+    .select("id")
+    .ilike("full_name", parsed.input.full_name)
+    .maybeSingle();
+  if (byNameError) {
+    return jsonError("Could not verify registration details. Please try again.", 500);
+  }
+
+  if (byId && byName) {
+    return jsonError("This name and student ID are already registered. You can't register with these credentials.", 409);
+  }
+  if (byId) {
+    return jsonError("This student ID is already registered. You can't register with these credentials.", 409);
+  }
+  if (byName) {
+    return jsonError("This name is already registered. You can't register with these credentials.", 409);
   }
 
   const photo = parsed.photo;
