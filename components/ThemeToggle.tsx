@@ -1,9 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Flashlight } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 
 export default function ThemeToggle() {
   const [dark, setDark] = useState(false);
+  const [toggled, setToggled] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { setDark(document.documentElement.dataset.theme === 'dark'); }, []);
 
@@ -44,11 +45,14 @@ export default function ThemeToggle() {
     } else {
       applyTheme(next);
     }
+    setToggled(true);
   }
 
   return (
-    <button ref={btnRef} className={dark ? 'tt is-dark' : 'tt is-light'} onClick={toggle} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Turn light on' : 'Turn light off'}>
-      <Flashlight size={20} className="ic flash" />
+    <button ref={btnRef} className={dark ? 'tt is-dark' : 'tt is-light'} onClick={toggle} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
+      {dark
+        ? <Moon key="moon" size={20} className={toggled ? 'tt-icon rise' : 'tt-icon'} />
+        : <Sun key="sun" size={20} className={toggled ? 'tt-icon rise' : 'tt-icon'} />}
     </button>
   );
 }
